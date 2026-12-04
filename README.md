@@ -1,9 +1,9 @@
 # SDDM Serpantinum Sync
 
-[!License: AGPL v3](LICENSE)
-[!Version](CHANGELOG.md)
-[!Arch Linux](https://archlinux.org/)
-[!Serpantinum](https://github.com/ilyamiro/serpantinum)
+[![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](LICENSE)
+[![Version](https://img.shields.io/badge/version-1.3.0-green.svg)](CHANGELOG.md)
+[![Arch Linux](https://img.shields.io/badge/Arch_Linux-1793D1.svg)](https://archlinux.org/)
+[![Serpantinum](https://img.shields.io/badge/Serpantinum-2.7.1-orange.svg)](https://github.com/ilyamiro/serpantinum)
 
 SDDM follows your Serpantinum wallpaper and matugen colours automatically.
 
