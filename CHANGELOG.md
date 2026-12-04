@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.1 - 4 Dec 2026
+
+- `sddm-sync` restores Main.qml.orig when the theme was reinstalled
+- the installer keeps a pristine copy of Main.qml.orig for recovery
+- fresh installs work even though upstream Qylock changed its Main.qml
+- `sddm-sync check` now reports whether Main.qml.orig is there
+- the sync no longer patches Main.qml itself when the template is gone
+- clear error when no pristine copy can be found, instead of the cryptic clock-line error
+
 ## 1.3.0 - 30 Nov 2026
 
 - `sddm-sync update` downloads and installs the latest version, one command

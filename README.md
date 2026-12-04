@@ -1,7 +1,7 @@
 # SDDM Serpantinum Sync
 
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-1.3.0-green.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.3.1-green.svg)](CHANGELOG.md)
 [![Arch Linux](https://img.shields.io/badge/Arch_Linux-1793D1.svg)](https://archlinux.org/)
 [![Serpantinum](https://img.shields.io/badge/Serpantinum-2.7.1-orange.svg)](https://github.com/ilyamiro/serpantinum)
 
@@ -20,7 +20,7 @@ Supports image and video wallpapers (.mp4, .webm, .mkv, .mov).
 
 https://github.com/user-attachments/assets/65e22cb9-dd04-4908-a828-48c5e700dba5
 
-> **Status:** v1.3.0  release. Tested on Arch Linux + Serpantinum 2.7.1.
+> **Status:** v1.3.1  release. Tested on Arch Linux + Serpantinum 2.7.1.
 
 ## Why
 
@@ -95,6 +95,8 @@ If the log is empty and the watcher is running, the sync died before printing , 
 
 `cat ~/.local/state/serpantinum/qs_matugen_colors.json` 
 
+
+**Main.qml.orig is missing?** The sync restores it automatically; if it still fails, re-run the installer and pick Reinstall.
 ## Credits
 
 - Serpantinum by [ilyamiro](https://github.com/ilyamiro/serpantinum)

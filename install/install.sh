@@ -5,7 +5,7 @@
 # SDDM theme by Darkkal44 / Qylock, Serpantinum by ilyamiro.
 set -euo pipefail
 
-VERSION="1.3.0"
+VERSION="1.3.1"
 REPO_RAW="https://raw.githubusercontent.com/NatDev3/sddm-serpantinum-sync/main/install/install.sh"
 USER_NAME="${USER:-$(whoami)}"
 HOME_DIR="${HOME:-/home/$USER_NAME}"
@@ -165,6 +165,7 @@ if [ "$DO_UNINSTALL" -eq 1 ]; then
   rm -f "$HOME_DIR/.local/bin/sddm-sync"
   sudo rm -f "$THEME_DIR/Main.qml.bak" "$THEME_DIR/bg_dark.jpg.bak" 2>/dev/null || true
   rm -rf "$LOG_DIR"
+  rm -rf "$HOME_DIR/.local/share/sddm-sync"
   # Delete the stored installer copy last.
   rm -rf "${XDG_CACHE_HOME:-$HOME_DIR/.cache}/sddm-serpantinum-sync"
   echo "Done. SDDM is back to its original theme - nothing left behind."
@@ -285,6 +286,40 @@ if [ "$DO_UPDATE" -eq 0 ] && [ ! -d "$THEME_DIR" ]; then
   printf '[Theme]\nCurrent=material-you\nThemeDir=/usr/share/sddm/themes\n' | sudo tee /etc/sddm.conf.d/serpantinum-theme.conf >/dev/null
   log "Theme installed."
 fi
+# Pristine Main.qml.orig - the sync patches Main.qml from it, and a theme
+# reinstall deletes it. Keep a stored copy and restore from it whenever
+# the theme one is missing. Runs on install, update and reinstall.
+PRISTINE_STORE="$HOME_DIR/.local/share/sddm-sync/Main.qml.orig"
+PRISTINE_RAW="https://raw.githubusercontent.com/NatDev3/sddm-serpantinum-sync/main/install/Main.qml.orig"
+mkdir -p "$(dirname "$PRISTINE_STORE")"
+BUNDLE_SRC=""
+if [ -f "$(dirname "$0")/Main.qml.orig" ]; then
+  BUNDLE_SRC="$(dirname "$0")/Main.qml.orig"
+fi
+if [ -n "$BUNDLE_SRC" ]; then
+  cp "$BUNDLE_SRC" "$PRISTINE_STORE"
+  log "Stored pristine Main.qml.orig"
+elif curl -fsSL --max-time 30 "$PRISTINE_RAW" -o "$PRISTINE_STORE" && [ -s "$PRISTINE_STORE" ] && grep -q 'cDark' "$PRISTINE_STORE"; then
+  log "Stored pristine Main.qml.orig (downloaded)"
+  BUNDLE_SRC="$PRISTINE_STORE"
+else
+  rm -f "$PRISTINE_STORE"
+  log "WARNING: could not obtain the pristine Main.qml.orig - sync recovery will be unavailable"
+fi
+# Drift guard: upstream Qylock moved on, and the patcher only knows the
+# version this bundle came from. If the theme's Main.qml is not that
+# version, replace it with the bundled pristine file.
+if [ -n "$BUNDLE_SRC" ] && [ -f "$THEME_DIR/Main.qml" ] && ! grep -q 'cDark' "$THEME_DIR/Main.qml"; then
+  log "Theme Main.qml is not the expected version - replacing it with the bundled pristine copy..."
+  sudo cp "$BUNDLE_SRC" "$THEME_DIR/Main.qml" || log "WARNING: could not replace Main.qml"
+  sudo cp "$BUNDLE_SRC" "$THEME_DIR/Main.qml.orig" || log "WARNING: could not save Main.qml.orig"
+  sudo cp "$BUNDLE_SRC" "$THEME_DIR/Main.qml.bak" || log "WARNING: could not save Main.qml.bak"
+fi
+# Restore a missing .orig from the stored pristine copy.
+if [ -d "$THEME_DIR" ] && [ ! -f "$THEME_DIR/Main.qml.orig" ] && [ -f "$PRISTINE_STORE" ]; then
+  log "Main.qml.orig is missing - restoring the pristine copy..."
+  sudo cp "$PRISTINE_STORE" "$THEME_DIR/Main.qml.orig" || log "WARNING: could not restore Main.qml.orig"
+fi
 [ -f "$PALETTE" ] || log "NOTE: palette file not found yet - it appears after first wallpaper change."
 
 mkdir -p "$SCRIPTS_DIR" "$SERVICE_DIR" "$LOG_DIR"
@@ -358,8 +393,30 @@ trap 'rm -rf "$TMPDIR_WORK"' EXIT
 TMP_BG="$TMPDIR_WORK/sddm-bg.jpg"
 TMP_QML="$TMPDIR_WORK/Main.qml"
 TMP_JSON="$TMPDIR_WORK/matugen.json"
+RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/sddm-sync"
 SRC_QML="$THEME_DIR/Main.qml.orig"
-[ -f "$SRC_QML" ] || SRC_QML="$THEME_DIR/Main.qml"
+PRISTINE_STORE="$HOME/.local/share/sddm-sync/Main.qml.orig"
+PRISTINE_RAW="https://raw.githubusercontent.com/NatDev3/sddm-serpantinum-sync/main/install/Main.qml.orig"
+# Never patch Main.qml itself: it is already patched, so the patcher would
+# fail on it. If the pristine template is gone (theme reinstalled), restore
+# it from the stored copy, or download it, before patching.
+if [ ! -f "$SRC_QML" ]; then
+  log "Main.qml.orig is missing (theme was reinstalled?) - restoring the pristine copy..."
+  mkdir -p "$RUNTIME_DIR"
+  if [ -f "$PRISTINE_STORE" ]; then
+    cp "$PRISTINE_STORE" "$RUNTIME_DIR/Main.qml.orig" || { log "ERROR: could not read the stored pristine copy - re-run the installer (Reinstall) to restore Main.qml.orig"; exit 1; }
+  elif curl -fsSL --max-time 30 "$PRISTINE_RAW" -o "$RUNTIME_DIR/Main.qml.orig" && [ -s "$RUNTIME_DIR/Main.qml.orig" ] && grep -q 'cDark' "$RUNTIME_DIR/Main.qml.orig"; then
+    log "Downloaded pristine Main.qml.orig"
+    mkdir -p "$(dirname "$PRISTINE_STORE")"
+    cp "$RUNTIME_DIR/Main.qml.orig" "$PRISTINE_STORE"
+  else
+    rm -f "$RUNTIME_DIR/Main.qml.orig"
+    log "ERROR: Main.qml.orig is missing and no pristine copy is available - re-run the installer (Reinstall) to restore Main.qml.orig"
+    exit 1
+  fi
+  sudo cp "$RUNTIME_DIR/Main.qml.orig" "$THEME_DIR/Main.qml.orig" || { log "ERROR: could not restore Main.qml.orig - re-run the installer (Reinstall) to restore Main.qml.orig"; exit 1; }
+  log "Restored Main.qml.orig from the pristine copy"
+fi
 
 # Background - frame 10 for video, copy for image
 case "$WALLPAPER" in
@@ -428,7 +485,6 @@ if [ "$DRY_RUN" -eq 1 ]; then
 fi
 
 # Install
-RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/sddm-sync"
 mkdir -p "$RUNTIME_DIR"; chmod 700 "$RUNTIME_DIR"
 cp "$TMP_BG" "$RUNTIME_DIR/sddm-bg.jpg"
 cp "$TMP_QML" "$RUNTIME_DIR/Main.qml"
@@ -562,6 +618,7 @@ case "${1:-help}" in
     echo "== Check (no changes) =="
     systemctl --user is-active --quiet sddm-sync-watcher.service && echo "OK   watcher running" || echo "MISS watcher not running"
     [ -f "$THEME_DIR/Main.qml" ] && [ -f "$THEME_DIR/bg_dark.jpg" ] && echo "OK   theme files" || echo "MISS theme files ($THEME_DIR)"
+    [ -f "$THEME_DIR/Main.qml.orig" ] && echo "OK   Main.qml.orig present" || echo "MISS Main.qml.orig missing (sync restores it from the pristine copy)"
     [ -r "$PALETTE" ] && echo "OK   palette readable" || echo "MISS palette not readable (appears after first wallpaper change)"
     [ -f /etc/sudoers.d/sddm-sync ] && echo "OK   sudoers rule" || echo "MISS sudoers rule"
     echo "OK   installed version $CLI_VERSION"
@@ -612,19 +669,18 @@ chmod +x "$HOME_DIR/.local/bin/sddm-sync"
 log "Wrote $HOME_DIR/.local/bin/sddm-sync (v$VERSION)"
 
 # Sudoers rule - only the copy commands, from the private runtime dir.
-# Skipped on update, the rule is already there from the first install.
-if [ "$DO_UPDATE" -eq 0 ]; then
-  RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/sddm-sync"
-  SUDOERS_FILE="/etc/sudoers.d/sddm-sync"
-  SUDOERS_LINE="$USER_NAME ALL=(ALL) NOPASSWD: /usr/bin/cp $RUNTIME_DIR/sddm-bg.jpg $THEME_DIR/bg_dark.jpg, /usr/bin/cp $RUNTIME_DIR/sddm-bg.jpg $THEME_DIR/bg.jpg, /usr/bin/cp $RUNTIME_DIR/Main.qml $THEME_DIR/Main.qml, /usr/bin/chmod 644 $THEME_DIR/bg_dark.jpg $THEME_DIR/bg.jpg $THEME_DIR/Main.qml"
-  if [ -f "$SUDOERS_FILE" ] && grep -qxF "$SUDOERS_LINE" "$SUDOERS_FILE"; then
-    log "Sudoers rule already present."
-  else
-    log "Installing sudoers rule (password asked once)..."
-    echo "$SUDOERS_LINE" | sudo tee "$SUDOERS_FILE" >/dev/null
-    sudo chmod 440 "$SUDOERS_FILE"
-    sudo visudo -cf "$SUDOERS_FILE"
-  fi
+# Refreshed whenever the rule differs (e.g. after an update that adds a
+# command), otherwise left alone.
+RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/sddm-sync"
+SUDOERS_FILE="/etc/sudoers.d/sddm-sync"
+SUDOERS_LINE="$USER_NAME ALL=(ALL) NOPASSWD: /usr/bin/cp $RUNTIME_DIR/sddm-bg.jpg $THEME_DIR/bg_dark.jpg, /usr/bin/cp $RUNTIME_DIR/sddm-bg.jpg $THEME_DIR/bg.jpg, /usr/bin/cp $RUNTIME_DIR/Main.qml $THEME_DIR/Main.qml, /usr/bin/cp $RUNTIME_DIR/Main.qml.orig $THEME_DIR/Main.qml.orig, /usr/bin/chmod 644 $THEME_DIR/bg_dark.jpg $THEME_DIR/bg.jpg $THEME_DIR/Main.qml"
+if [ -f "$SUDOERS_FILE" ] && grep -qxF "$SUDOERS_LINE" "$SUDOERS_FILE"; then
+  log "Sudoers rule already present."
+else
+  log "Installing sudoers rule (password asked once)..."
+  echo "$SUDOERS_LINE" | sudo tee "$SUDOERS_FILE" >/dev/null
+  sudo chmod 440 "$SUDOERS_FILE"
+  sudo visudo -cf "$SUDOERS_FILE"
 fi
 
 # Enable the watcher, run one sync
