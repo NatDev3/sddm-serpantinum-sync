@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# install.sh - v1.2.0
+# install.sh
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026
 # SDDM theme by Darkkal44 / Qylock, Serpantinum by ilyamiro.
 set -euo pipefail
 
-VERSION="1.2.0"
+VERSION="1.3.0"
+REPO_RAW="https://raw.githubusercontent.com/NatDev3/sddm-serpantinum-sync/main/install/install.sh"
 USER_NAME="${USER:-$(whoami)}"
 HOME_DIR="${HOME:-/home/$USER_NAME}"
 SCRIPTS_DIR="$HOME_DIR/scripts"
@@ -46,7 +47,7 @@ exec > >(tee -a "$LOG_FILE") 2>&1
 installed_version() {
   local cli="$HOME_DIR/.local/bin/sddm-sync"
   if [ -x "$cli" ]; then
-    "$cli" version 2>/dev/null | awk '{print $2}'
+    "$cli" version --no-check 2>/dev/null | awk 'NR==1 {print $2}'
   fi
 }
 # ver_cmp: -1 if $1 < $2, 0 if equal, 1 if $1 > $2
@@ -234,16 +235,30 @@ if [ "$DO_UPDATE" -eq 0 ]; then
     git -C "$(dirname "$0")" pull --ff-only || log "NOTE: git pull failed - continuing with the local copy."
   fi
 fi
-# Keep a copy of this installer, so uninstall works without the Downloads folder.
+# Keep a copy of this installer, so update/uninstall work without the Downloads folder.
 SHARE_DIR="${XDG_CACHE_HOME:-$HOME_DIR/.cache}/sddm-serpantinum-sync"
 mkdir -p "$SHARE_DIR"
-# Only copy when $0 is a real file. Piped installs skip it.
+# Only copy when $0 is a real file and differs from the stored copy.
+# (When update runs the stored copy itself, $0 IS the stored copy - skip it.)
 if [ -f "$0" ]; then
-  cp "$0" "$SHARE_DIR/install.sh"
-  chmod +x "$SHARE_DIR/install.sh"
-  log "Stored installer copy at $SHARE_DIR/install.sh"
+  if cmp -s "$0" "$SHARE_DIR/install.sh"; then
+    log "Stored installer copy already up to date at $SHARE_DIR/install.sh"
+  else
+    cp "$0" "$SHARE_DIR/install.sh"
+    chmod +x "$SHARE_DIR/install.sh"
+    log "Stored installer copy at $SHARE_DIR/install.sh"
+  fi
 else
-  log "NOTE: piped install ($0 is not a file) - skipping stored copy. To uninstall later, re-download the installer."
+  # Piped install ($0 is not a file): fetch our own copy so update/uninstall work later.
+  DL_TMP="$(mktemp)" || DL_TMP=""
+  if [ -n "$DL_TMP" ] && curl -fsSL --max-time 30 "$REPO_RAW" -o "$DL_TMP" && [ -s "$DL_TMP" ] && bash -n "$DL_TMP"; then
+    cp "$DL_TMP" "$SHARE_DIR/install.sh"
+    chmod +x "$SHARE_DIR/install.sh"
+    log "Stored installer copy at $SHARE_DIR/install.sh (fetched, piped install)"
+  else
+    log "WARNING: piped install, could not store an installer copy - update/uninstall will download it when needed."
+  fi
+  [ -n "$DL_TMP" ] && rm -f "$DL_TMP" || true
 fi
 
 if [ "$DO_UPDATE" -eq 0 ]; then
@@ -484,35 +499,115 @@ cat > "$HOME_DIR/.local/bin/sddm-sync" << 'EOF'
 set -euo pipefail
 SCRIPTS_DIR="$HOME/scripts"
 LOG_FILE="$HOME/.local/state/sddm-sync/sync.log"
+THEME_DIR="/usr/share/sddm/themes/material-you"
+PALETTE="$HOME/.local/state/serpantinum/qs_matugen_colors.json"
+REPO_RAW="https://raw.githubusercontent.com/NatDev3/sddm-serpantinum-sync/main/install/install.sh"
+CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/sddm-serpantinum-sync"
+CLI_VERSION="@@VERSION@@"
+
+# -1 if $1 < $2, 0 if equal, 1 if $1 > $2
+ver_cmp() {
+  if [ "$1" = "$2" ]; then echo 0; return; fi
+  if [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | head -n1)" = "$1" ]; then echo -1; else echo 1; fi
+}
+
+# Print the latest release tag (without the leading v), or nothing on failure.
+latest_tag() {
+  local tag
+  if command -v git >/dev/null 2>&1; then
+    tag="$(timeout 15 git ls-remote --tags https://github.com/NatDev3/sddm-serpantinum-sync.git 2>/dev/null | awk '{print $2}' | grep -v '\^{}' | sed 's|refs/tags/v\?||' | sort -V | tail -n1)"
+    [ -n "$tag" ] && { echo "$tag"; return 0; }
+  fi
+  if command -v curl >/dev/null 2>&1; then
+    tag="$(curl -fsSL --max-time 15 "https://api.github.com/repos/NatDev3/sddm-serpantinum-sync/tags?per_page=100" 2>/dev/null | grep -o '"name": *"v\?[0-9][^"]*"' | sed 's/.*"name": *"v\?//; s/"//' | sort -V | tail -n1)"
+    [ -n "$tag" ] && { echo "$tag"; return 0; }
+  fi
+  return 1
+}
+
+# Print the update-notice line ("cannot check for updates" on failure). Always exits 0.
+update_notice() {
+  local latest
+  if latest="$(latest_tag 2>/dev/null)" && [ -n "$latest" ]; then
+    if [ "$(ver_cmp "$CLI_VERSION" "$latest")" = "-1" ]; then
+      echo "UPDATE available: v$latest - run 'sddm-sync update'"
+    else
+      echo "OK   up to date (latest v$latest)"
+    fi
+  else
+    echo "cannot check for updates"
+  fi
+  return 0
+}
+
+# Download the latest installer into the cache dir. Prints its path on success.
+fetch_installer() {
+  local tmp
+  tmp="$(mktemp)" || return 1
+  if curl -fsSL --max-time 30 "$REPO_RAW" -o "$tmp" && [ -s "$tmp" ] && bash -n "$tmp"; then
+    mkdir -p "$CACHE_DIR"
+    cp "$tmp" "$CACHE_DIR/install.sh"
+    chmod +x "$CACHE_DIR/install.sh"
+    rm -f "$tmp"
+    echo "$CACHE_DIR/install.sh"
+    return 0
+  fi
+  rm -f "$tmp"
+  return 1
+}
+
 case "${1:-help}" in
   sync) bash "$SCRIPTS_DIR/sddm-sync.sh" --force ;;
-  check) bash "$SCRIPTS_DIR/sddm-sync.sh" --check 2>/dev/null || systemctl --user is-active --quiet sddm-sync-watcher.service && echo "OK   watcher running" || echo "MISS watcher not running"; ls -l /usr/share/sddm/themes/material-you/bg_dark.jpg 2>/dev/null || true ;;
+  check)
+    echo "== Check (no changes) =="
+    systemctl --user is-active --quiet sddm-sync-watcher.service && echo "OK   watcher running" || echo "MISS watcher not running"
+    [ -f "$THEME_DIR/Main.qml" ] && [ -f "$THEME_DIR/bg_dark.jpg" ] && echo "OK   theme files" || echo "MISS theme files ($THEME_DIR)"
+    [ -r "$PALETTE" ] && echo "OK   palette readable" || echo "MISS palette not readable (appears after first wallpaper change)"
+    [ -f /etc/sudoers.d/sddm-sync ] && echo "OK   sudoers rule" || echo "MISS sudoers rule"
+    echo "OK   installed version $CLI_VERSION"
+    update_notice
+    ;;
   log) tail -f "$LOG_FILE" ;;
   status) systemctl --user status sddm-sync-watcher.service --no-pager ;;
-  version) echo "sddm-sync 1.2.0" ;;
+  version)
+    echo "sddm-sync $CLI_VERSION"
+    # --no-check skips the network lookup (used by the installer to read the version).
+    if [ "${2:-}" != "--no-check" ]; then
+      if latest="$(latest_tag 2>/dev/null)" && [ -n "$latest" ]; then
+        if [ "$(ver_cmp "$CLI_VERSION" "$latest")" = "-1" ]; then
+          echo "Update available: v$latest - run 'sddm-sync update'"
+        fi
+      else
+        echo "cannot check for updates"
+      fi
+    fi
+    ;;
   update)
-    # Re-apply the stored installer copy (same version). For a newer release, re-run the installer from the repo.
-    if [ -f "${XDG_CACHE_HOME:-$HOME/.cache}/sddm-serpantinum-sync/install.sh" ]; then
-      bash "${XDG_CACHE_HOME:-$HOME/.cache}/sddm-serpantinum-sync/install.sh" --update
+    # One-command upgrade: fetch the latest installer and run it.
+    # exec replaces this process: the installer rewrites this very file,
+    # and returning to re-read it afterwards would see changed bytes.
+    if installer="$(fetch_installer)"; then
+      exec bash "$installer" --update
     else
-      echo "Stored installer not found. Re-download it:"
-      echo "  curl -fsSL https://raw.githubusercontent.com/NatDev3/sddm-serpantinum-sync/main/install/install.sh -o /tmp/install.sh"
-      echo "  bash /tmp/install.sh --update"
+      echo "ERROR: could not download the latest installer (check your network) - nothing was changed."
+      exit 1
     fi
     ;;
   uninstall)
-    # Run the stored installer copy.
-    if [ -f "${XDG_CACHE_HOME:-$HOME/.cache}/sddm-serpantinum-sync/install.sh" ]; then
-      bash "${XDG_CACHE_HOME:-$HOME/.cache}/sddm-serpantinum-sync/install.sh" --uninstall
+    if [ -f "$CACHE_DIR/install.sh" ]; then
+      bash "$CACHE_DIR/install.sh" --uninstall
+    elif installer="$(fetch_installer)"; then
+      # No stored copy - fetch the latest installer and use it to uninstall.
+      bash "$installer" --uninstall
     else
-      echo "Stored installer not found. Re-download it:"
-      echo "  curl -fsSL https://raw.githubusercontent.com/NatDev3/sddm-serpantinum-sync/main/install/install.sh -o /tmp/install.sh"
-      echo "  bash /tmp/install.sh --uninstall"
+      echo "ERROR: could not download the installer (check your network) - nothing was changed."
+      exit 1
     fi
     ;;
   *) echo "Usage: sddm-sync {sync|check|log|status|version|update|uninstall}" ;;
 esac
 EOF
+sed -i "s/@@VERSION@@/$VERSION/" "$HOME_DIR/.local/bin/sddm-sync"
 chmod +x "$HOME_DIR/.local/bin/sddm-sync"
 log "Wrote $HOME_DIR/.local/bin/sddm-sync (v$VERSION)"
 
@@ -552,5 +647,12 @@ fi
 echo "  sddm-greeter-qt6 --test-mode --theme $THEME_DIR"
 echo "  tail -f $LOG_DIR/sync.log"
 echo "Then change wallpaper in Super+W - SDDM should follow within ~3 seconds."
-echo "Run again any time: bash install/install.sh   # asks update / reinstall / uninstall"
-echo "Check: bash install/install.sh --check   |   Uninstall: bash install/install.sh --uninstall"
+# Repo checkout? .git beside the script, or one level up (install/install.sh).
+if [ -f "$0" ] && { [ -d "$(dirname "$0")/.git" ] || [ -d "$(dirname "$0")/../.git" ]; }; then
+  echo "Run again any time: bash install/install.sh   # asks update / reinstall / uninstall"
+  echo "Check: bash install/install.sh --check   |   Uninstall: bash install/install.sh --uninstall"
+else
+  echo "Manage it with: sddm-sync check | sddm-sync update | sddm-sync uninstall"
+  echo "Or re-run the installer any time:"
+  echo "  curl -fsSL https://raw.githubusercontent.com/NatDev3/sddm-serpantinum-sync/main/install/bootstrap.sh | bash"
+fi

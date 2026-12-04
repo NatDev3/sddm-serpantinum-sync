@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.0 - 30 Nov 2026
+
+- `sddm-sync update` downloads and installs the latest version, one command
+- `sddm-sync version` and `sddm-sync check` tell you when an update is available
+- Piped installs now store a copy, so update and uninstall work afterwards
+- `sddm-sync check` no longer runs a real sync, it only checks
+- Fixed `sddm-sync update` failing when it rewrites its own file
+- Version is now in one place only, and the closing message fits how you installed it
+
 ## 1.2.0 - 28 Nov 2026
 
 - Fixed the watcher never sync after reboot

@@ -1,7 +1,7 @@
 # SDDM Serpantinum Sync
 
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-1.2.0-green.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.3.0-green.svg)](CHANGELOG.md)
 [![Arch Linux](https://img.shields.io/badge/Arch-CachyOS-1793D1.svg)](https://archlinux.org/)
 [![Serpantinum](https://img.shields.io/badge/Serpantinum-2.5.2-orange.svg)](https://github.com/ilyamiro/serpantinum)
 
@@ -20,7 +20,7 @@ Supports image and video wallpapers (.mp4, .webm, .mkv, .mov).
 
 https://github.com/user-attachments/assets/65e22cb9-dd04-4908-a828-48c5e700dba5
 
-> **Status:** v1.2.0  release. Tested on CachyOS + Serpantinum 2.5.4.
+> **Status:** v1.3.0  release. Tested on CachyOS + Serpantinum 2.5.4.
 
 ## Why
 
@@ -51,8 +51,8 @@ sddm-sync check       # verify install
 sddm-sync log         # watch the sync log live
 sddm-sync status      # watcher service status
 sddm-sync version     # print version
-sddm-sync update      # re-apply the stored installer version
-sddm-sync uninstall   # tells you how to re-download the installer for a full uninstall
+sddm-sync update      # download and install the latest version
+sddm-sync uninstall   # remove everything, restore the original theme
 ```
 
 ## Check, update, uninstall

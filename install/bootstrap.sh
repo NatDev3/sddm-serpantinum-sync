@@ -14,6 +14,11 @@ main() {
 
   curl -fsSL "https://raw.githubusercontent.com/${slug}/${branch}/install/install.sh" -o "$dir/install.sh"
 
+  # Leave a stored copy so update/uninstall work without re-downloading.
+  CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/sddm-serpantinum-sync"
+  mkdir -p "$CACHE_DIR" 2>/dev/null || true
+  cp "$dir/install.sh" "$CACHE_DIR/install.sh" 2>/dev/null || true
+
   if [ -t 0 ]; then
     bash "$dir/install.sh" "$@"
   elif [ -r /dev/tty ]; then
