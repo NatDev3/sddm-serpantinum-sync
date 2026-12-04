@@ -1,9 +1,9 @@
 # SDDM Serpantinum Sync
 
-[![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-1.3.0-green.svg)](CHANGELOG.md)
-[![Arch Linux](https://img.shields.io/badge/Arch-CachyOS-1793D1.svg)](https://archlinux.org/)
-[![Serpantinum](https://img.shields.io/badge/Serpantinum-2.5.2-orange.svg)](https://github.com/ilyamiro/serpantinum)
+[!License: AGPL v3](LICENSE)
+[!Version](CHANGELOG.md)
+[!Arch Linux](https://archlinux.org/)
+[!Serpantinum](https://github.com/ilyamiro/serpantinum)
 
 SDDM follows your Serpantinum wallpaper and matugen colours automatically.
 
@@ -20,7 +20,7 @@ Supports image and video wallpapers (.mp4, .webm, .mkv, .mov).
 
 https://github.com/user-attachments/assets/65e22cb9-dd04-4908-a828-48c5e700dba5
 
-> **Status:** v1.3.0  release. Tested on CachyOS + Serpantinum 2.5.4.
+> **Status:** v1.3.0  release. Tested on Arch Linux + Serpantinum 2.7.1.
 
 ## Why
 
